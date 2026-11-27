@@ -1,0 +1,266 @@
+Public Transport Companion API Test Output
+============================================
+
+Server running on http://localhost:3000
+
+Available endpoints:
+  GET  /api/routes/search?origin=X&destination Y&type=metro&maxTransfers=2
+  GET  /api/disruptions?routeId=1&severity=medium&active=true
+  POST /api/disruptions
+
+=== Public Transport Companion API Tests ===
+
+--- Test 1: Valid Route Search ---
+Request: GET /api/routes/search?origin=Central&destination=North&type=metro
+[2026-11-27T07:08:01.860Z] [fb8d856c-d1e4-4f97-8234-c9fe7c694f62] GET /api/routes/search
+[2026-11-27T07:08:01.860Z] [fb8d856c-d1e4-4f97-8234-c9fe7c694f62] Query: {"origin":"Central","destination":"North","type":"metro"}
+[2026-11-27T07:08:01.860Z] [fb8d856c-d1e4-4f97-8234-c9fe7c694f62] Body: undefined
+[2026-11-27T07:08:01.860Z] [fb8d856c-d1e4-4f97-8234-c9fe7c694f62] Status: 200
+
+Status: 200
+Response: {
+  "success": true,
+  "data": {
+    "query": {
+      "origin": "Central",
+      "destination": "North",
+      "type": "metro",
+      "maxTransfers": 5
+    },
+    "results": [
+      {
+        "routeId": 1,
+        "routeName": "Red Line",
+        "type": "metro",
+        "status": "operational",
+        "transfers": 0,
+        "duration": 5,
+        "valid": true
+      }
+    ],
+    "message": null
+  }
+}
+Request ID: fb8d856c-d1e4-4f97-8234-c9fe7c694f62
+
+--- Test 2: Invalid Route Search (Missing Origin) ---
+Request: GET /api/routes/search?destination=North
+[2026-11-27T07:08:02.382Z] [01a16a9b-3fde-418a-b10d-5039da4cbded] GET /api/routes/search
+[2026-11-27T07:08:02.382Z] [01a16a9b-3fde-418a-b10d-5039da4cbded] Query: {"destination":"North"}
+[2026-11-27T07:08:02.382Z] [01a16a9b-3fde-418a-b10d-5039da4cbded] Body: undefined
+[2026-11-27T07:08:02.382Z] [01a16a9b-3fde-418a-b10d-5039da4cbded] Status: 400
+
+Status: 400
+Response: {
+  "success": false,
+  "errors": [
+    {
+      "field": "origin",
+      "message": "Origin station is required"
+    }
+  ]
+}
+Request ID: 01a16a9b-3fde-418a-b10d-5039da4cbded
+
+--- Test 3: Invalid Route Search (Invalid Type) ---
+Request: GET /api/routes/search?origin=Central&destination=North&type=invalid
+[2026-11-27T07:08:02.899Z] [b10d2559-12a3-497f-8d7b-57074583b168] GET /api/routes/search
+[2026-11-27T07:08:02.899Z] [b10d2559-12a3-497f-8d7b-57074583b168] Query: {"origin":"Central","destination":"North","type":"invalid"}
+[2026-11-27T07:08:02.899Z] [b10d2559-12a3-497f-8d7b-57074583b168] Body: undefined
+[2026-11-27T07:08:02.899Z] [b10d2559-12a3-497f-8d7b-57074583b168] Status: 400
+
+Status: 400
+Response: {
+  "success": false,
+  "errors": [
+    {
+      "field": "type",
+      "message": "Type must be metro, bus, or any",
+      "value": "invalid"
+    }
+  ]
+}
+Request ID: b10d2559-12a3-497f-8d7b-57074583b168
+
+--- Test 4: Valid Disruptions Query ---
+Request: GET /api/disruptions?severity=medium
+[2026-11-27T07:08:03.416Z] [ed535d0d-370f-47e8-91b2-17d7b93dfcd8] GET /api/disruptions
+[2026-11-27T07:08:03.416Z] [ed535d0d-370f-47e8-91b2-17d7b93dfcd8] Query: {"severity":"medium"}
+[2026-11-27T07:08:03.416Z] [ed535d0d-370f-47e8-91b2-17d7b93dfcd8] Body: undefined
+[2026-11-27T07:08:03.416Z] [ed535d0d-370f-47e8-91b2-17d7b93dfcd8] Status: 200
+
+Status: 200
+Response: {
+  "success": true,
+  "data": {
+    "count": 1,
+    "disruptions": [
+      {
+        "id": 1,
+        "routeId": 3,
+        "type": "delay",
+        "severity": "medium",
+        "message": "Traffic congestion on Downtown route",
+        "startTime": "2024-01-15T08:00:00Z",
+        "estimatedEnd": "2024-01-15T10:00:00Z"
+      }
+    ]
+  }
+}
+Request ID: ed535d0d-370f-47e8-91b2-17d7b93dfcd8
+
+--- Test 5: Invalid Disruptions Query (Invalid Severity) ---
+Request: GET /api/disruptions?severity=critical
+[2026-11-27T07:08:03.932Z] [0b896934-5da8-4145-a859-6ad474999b31] GET /api/disruptions
+[2026-11-27T07:08:03.932Z] [0b896934-5da8-4145-a859-6ad474999b31] Query: {"severity":"critical"}
+[2026-11-27T07:08:03.932Z] [0b896934-5da8-4145-a859-6ad474999b31] Body: undefined
+[2026-11-27T07:08:03.932Z] [0b896934-5da8-4145-a859-6ad474999b31] Status: 400
+
+Status: 400
+Response: {
+  "success": false,
+  "errors": [
+    {
+      "field": "severity",
+      "message": "Severity must be low, medium, or high",
+      "value": "critical"
+    }
+  ]
+}
+Request ID: 0b896934-5da8-4145-a859-6ad474999b31
+
+--- Test 6: Valid Disruption Report ---
+Request: POST /api/disruptions
+Body: {
+  "routeId": 2,
+  "type": "delay",
+  "severity": "high",
+  "message": "Major signal failure causing 30 minute delays",
+  "startTime": "2026-11-27T07:08:04.449Z",
+  "estimatedEnd": "2026-11-27T08:08:04.450Z"
+}
+[2026-11-27T07:08:04.451Z] [6933471c-b1d4-4516-8471-0cf7185a7373] POST /api/disruptions
+[2026-11-27T07:08:04.451Z] [6933471c-b1d4-4516-8471-0cf7185a7373] Query: {}
+[2026-11-27T07:08:04.451Z] [6933471c-b1d4-4516-8471-0cf7185a7373] Body: undefined
+[2026-11-27T07:08:04.451Z] [6933471c-b1d4-4516-8471-0cf7185a7373] Status: 201
+
+Status: 201
+Response: {
+  "success": true,
+  "data": {
+    "id": 3,
+    "routeId": 2,
+    "type": "delay",
+    "severity": "high",
+    "message": "Major signal failure causing 30 minute delays",
+    "startTime": "2026-11-27T07:08:04.449Z",
+    "estimatedEnd": "2026-11-27T08:08:04.450Z"
+  },
+  "message": "Disruption reported successfully"
+}
+Request ID: 6933471c-b1d4-4516-8471-0cf7185a7373
+
+--- Test 7: Invalid Disruption Report (Missing Type) ---
+Request: POST /api/disruptions
+Body: {
+  "routeId": 2,
+  "severity": "high",
+  "message": "Test message",
+  "startTime": "2026-11-27T07:08:04.966Z"
+}
+[2026-11-27T07:08:04.965Z] [6902d5e1-76f4-447c-a5f0-58e73993194c] POST /api/disruptions
+[2026-11-27T07:08:04.965Z] [6902d5e1-76f4-447c-a5f0-58e73993194c] Query: {}
+[2026-11-27T07:08:04.965Z] [6902d5e1-76f4-447c-a5f0-58e73993194c] Body: undefined
+[2026-11-27T07:08:04.965Z] [6902d5e1-76f4-447c-a5f0-58e73993194c] Status: 400
+
+Status: 400
+Response: {
+  "success": false,
+  "errors": [
+    {
+      "field": "type",
+      "message": "Type must be delay, cancellation, maintenance, or accident"
+    }
+  ]
+}
+Request ID: 6902d5e1-76f4-447c-a5f0-58e73993194c
+
+--- Test 8: Invalid Disruption Report (Invalid Type) ---
+Request: POST /api/disruptions
+Body: {
+  "routeId": 2,
+  "type": "fire",
+  "severity": "high",
+  "message": "Test message",
+  "startTime": "2026-11-27T07:08:05.482Z"
+}
+[2026-11-27T07:08:05.483Z] [5c353fb9-b7f1-49a9-aa80-d8fc6e7f4c6f] POST /api/disruptions
+[2026-11-27T07:08:05.483Z] [5c353fb9-b7f1-49a9-aa80-d8fc6e7f4c6f] Query: {}
+[2026-11-27T07:08:05.483Z] [5c353fb9-b7f1-49a9-aa80-d8fc6e7f4c6f] Body: undefined
+[2026-11-27T07:08:05.483Z] [5c353fb9-b7f1-49a9-aa80-d8fc6e7f4c6f] Status: 400
+
+Status: 400
+Response: {
+  "success": false,
+  "errors": [
+    {
+      "field": "type",
+      "message": "Type must be delay, cancellation, maintenance, or accident",
+      "value": "fire"
+    }
+  ]
+}
+Request ID: 5c353fb9-b7f1-49a9-aa80-d8fc6e7f4c6f
+
+--- Test 9: 404 Not Found ---
+Request: GET /api/nonexistent
+[2026-11-27T07:08:06.000Z] [0a3e7b3b-c285-46cd-94d5-b7ada4c5bed5] GET /api/nonexistent
+[2026-11-27T07:08:06.000Z] [0a3e7b3b-c285-46cd-94d5-b7ada4c5bed5] Query: {}
+[2026-11-27T07:08:06.000Z] [0a3e7b3b-c285-46cd-94d5-b7ada4c5bed5] Body: undefined
+[2026-11-27T07:08:06.000Z] [0a3e7b3b-c285-46cd-94d5-b7ada4c5bed5] Status: 404
+
+Status: 404
+Response: {
+  "success": false,
+  "error": {
+    "message": "Route not found",
+    "requestId": "0a3e7b3b-c285-46cd-94d5-b7ada4c5bed5",
+    "path": "/api/nonexistent"
+  }
+}
+Request ID: 0a3e7b3b-c285-46cd-94d5-b7ada4c5bed5
+
+--- Test 10: Custom Request ID ---
+Request: GET /api/routes/search?origin=Central&destination=North with X-Request-ID header
+[2026-11-27T07:08:06.516Z] [my-custom-request-123] GET /api/routes/search
+[2026-11-27T07:08:06.516Z] [my-custom-request-31:23] Query: {"origin":"Central","destination":"North"}
+[2026-11-27T07:08:06.516Z] [my-custom-request-123] Body: undefined
+[2026-11-27T07:08:06.516Z] [my-custom-request-123] Status: 200
+
+Status: 200
+Response: {
+  "success": true,
+  "data": {
+    "query": {
+      "origin": "Central",
+      "destination": "North",
+      "type": "any",
+      "maxTransfers": 5
+    },
+    "results": [
+      {
+        "routeId": 1,
+        "routeName": "Red Line",
+        "type": "metro",
+        "status": "operational",
+        "transfers": 0,
+        "duration": 5,
+        "valid": true
+      }
+    ],
+    "message": null
+  }
+}
+Request ID: my-custom-request-123
+
+=== Tests Complete ===
