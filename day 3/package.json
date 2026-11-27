@@ -1,0 +1,16 @@
+{
+  "name": "movie-discovery-mongodb",
+  "version": "1.0.0",
+  "description": "MongoDB schemas and indexes for movie discovery app",
+  "main": "models/Movie.js",
+  "scripts": {
+    "setup": "node setup.js",
+    "examples": "node examples.js"
+  },
+  "keywords": ["mongodb", "mongoose", "movie", "discovery"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "mongoose": "^8.0.0"
+  }
+}
