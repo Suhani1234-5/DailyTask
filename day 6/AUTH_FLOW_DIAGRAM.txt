@@ -1,0 +1,212 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║              JWT AUTHENTICATION FLOW - API MONITORING DASHBOARD            ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 1. LOGIN FLOW                                                              │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  CLIENT                    SERVER                    DATABASE
+    │                         │                            │
+    │ POST /api/auth/login    │                            │
+    │ {username, password}    │                            │
+    ├────────────────────────►│                            │
+    │                         │                            │
+    │                         │ Find user by username      │
+    │                         ├───────────────────────────►│
+    │                         │                            │
+    │                         │ Return user with hash      │
+    │                         │◄───────────────────────────┤
+    │                         │                            │
+    │                         │ bcrypt.compare(password, hash)
+    │                         │                            │
+    │                         │ Generate JWT (15m expiry)   │
+    │                         │ Generate Refresh (7d expiry) │
+    │                         │                            │
+    │◄────────────────────────┤                            │
+    │ {token, refreshToken}   │                            │
+    │                         │                            │
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 2. PROTECTED REQUEST FLOW                                                │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  CLIENT                    SERVER                    MIDDLEWARE CHAIN
+    │                         │                            │
+    │ GET /api/metrics        │                            │
+    │ Authorization: Bearer   │                            │
+    │ <token>                 │                            │
+    ├────────────────────────►│                            │
+    │                         │                            │
+    │                         │ authenticateToken           │
+    │                         │   ├─ Extract Bearer token    │
+    │                         │   ├─ jwt.verify()           │
+    │                         │   ├─ Check expiry           │
+    │                         │   └─ Attach user to req     │
+    │                         │                            │
+    │                         │ requireRole('admin')?      │
+    │                         │   ├─ Check user.role        │
+    │                         │   └─ Allow/Deny            │
+    │                         │                            │
+    │                         │ checkOwnership('metric')?   │
+    │                         │   ├─ admin: bypass          │
+    │                         │   ├─ non-admin: check       │
+    │                         │   └─ ownerId === userId?    │
+    │                         │                            │
+    │◄────────────────────────┤                            │
+    │ {metrics data}          │                            │
+    │                         │                            │
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 3. ROLE-BASED ACCESS CONTROL (RBAC)                                        │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │                           USER ROLES                                 │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  ┌──────────────┐                    ┌──────────────┐
+  │    ADMIN     │                    │    VIEWER    │
+  └──────────────┘                    └──────────────┘
+         │                                   │
+         ├─ GET /api/metrics ✓               ├─ GET /api/metrics ✓
+         │  (see all)                         │  (see own only)
+         │                                    │
+         ├─ GET /api/metrics/:id ✓            ├─ GET /api/metrics/:id ✓
+         │  (any resource)                     │  (own resource only)
+         │                                    │
+         ├─ POST /api/metrics ✓               ├─ POST /api/metrics ✗
+         │  (create new)                      │  (insufficient perms)
+         │                                    │
+         ├─ PUT /api/metrics/:id ✓            ├─ PUT /api/metrics/:id ✓
+         │  (any resource)                     │  (own resource only)
+         │                                    │
+         └─ DELETE /api/metrics/:id ✓         └─ DELETE /api/metrics/:id ✓
+            (any resource)                        (own resource only)
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 4. RESOURCE OWNERSHIP CHECK                                               │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │              OWNERSHIP CHECK LOGIC                                    │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  function checkOwnership(resourceOwnerId, userId, userRole) {
+    if (userRole === 'admin') {
+      return true;  // Admin bypass - can access everything
+    }
+    return resourceOwnerId === userId;  // Non-admin: strict ownership
+  }
+
+  EXAMPLES:
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ Scenario 1: Admin accessing user's resource                          │
+  │ resourceOwnerId: 2, userId: 1, userRole: 'admin'                     │
+  │ Result: ✓ ALLOWED (admin bypass)                                      │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ Scenario 2: User accessing their own resource                        │
+  │ resourceOwnerId: 1, userId: 1, userRole: 'viewer'                    │
+  │ Result: ✓ ALLOWED (ownership match)                                  │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ Scenario 3: User accessing another user's resource                    │
+  │ resourceOwnerId: 2, userId: 1, userRole: 'viewer'                    │
+  │ Result: ✗ DENIED (ownership mismatch)                                │
+  └─────────────────────────────────────────────────────────────────────┘
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 5. TOKEN EXPIRY FLOW                                                      │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ ACCESS TOKEN (15 minutes)                                             │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  0m ──────► 5m ──────► 10m ──────► 15m
+   ✓         ✓          ✓          ✗ (expired)
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ REFRESH TOKEN (7 days)                                                │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  Day 0 ──► Day 3 ──► Day 5 ──► Day 7
+    ✓        ✓         ✓        ✗ (expired)
+
+  REFRESH FLOW:
+  1. Access token expires
+  2. Client sends refresh token to /api/auth/refresh
+  3. Server verifies refresh token
+  4. Server generates new access token
+  5. Client uses new access token
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 6. SECURITY LAYERS                                                        │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ LAYER 1: Authentication                                               │
+  │ - Password hashing (bcrypt, 10 rounds)                               │
+  │ - JWT signature verification                                          │
+  │ - Token expiry enforcement                                            │
+  └─────────────────────────────────────────────────────────────────────┘
+                         │
+                         ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ LAYER 2: Authorization (RBAC)                                         │
+  │ - Role-based access control                                          │
+  │ - Admin/Viewer role checks                                            │
+  │ - Operation-level permissions                                         │
+  └─────────────────────────────────────────────────────────────────────┘
+                         │
+                         ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ LAYER 3: Resource Ownership                                          │
+  │ - Owner-based access control                                          │
+  │ - Admin bypass for full access                                        │
+  │ - Non-admin strict ownership enforcement                              │
+  └─────────────────────────────────────────────────────────────────────┘
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 7. THREAT MITIGATION SUMMARY                                              │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  THREAT                       STATUS           MITIGATION
+  ──────────────────────────────────────────────────────────────────────
+  Brute Force Attacks          ⚠️  Partial      Short token expiry
+  XSS Token Theft              ⚠️  Partial      Token in memory
+  Token Replay Attacks         ⚠️  Partial      Short expiry (15m)
+  MITM Attacks                 ⚠️  Partial      Need HTTPS
+  SQL Injection               ✅  N/A          In-memory DB
+  Authorization Bypass        ✅  Implemented  Multi-layer middleware
+  Weak JWT Secret             ✅  Implemented  Environment variables
+  Timing Attacks              ✅  Implemented  bcrypt handles this
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│ 8. API ENDPOINT SUMMARY                                                   │
+└───────────────────────────────────────────────────────────────────────────┘
+
+  PUBLIC:
+  ──────────────────────────────────────────────────────────────────────
+  GET  /health                          Health check
+
+  AUTHENTICATION:
+  ──────────────────────────────────────────────────────────────────────
+  POST /api/auth/login                  Login (username/password)
+  POST /api/auth/refresh                Refresh access token
+
+  PROTECTED (Authenticated):
+  ──────────────────────────────────────────────────────────────────────
+  GET  /api/metrics                     Get all metrics (ownership filter)
+  GET  /api/metrics/:id                 Get single metric (ownership check)
+  POST /api/metrics                     Create metric (admin only)
+  PUT  /api/metrics/:id                 Update metric (owner/admin)
+  DELETE /api/metrics/:id               Delete metric (owner/admin)
+  GET  /api/dashboard/summary           Dashboard summary (authenticated)
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  ⚠️  IMPORTANT: Never commit .env file with real secrets!                  ║
+╚═══════════════════════════════════════════════════════════════════════════╝
